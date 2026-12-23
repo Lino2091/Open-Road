@@ -1,1 +1,157 @@
 
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>OPEN ROAD</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101820;color:white;font-family:Arial;overflow:hidden;touch-action:none}
+canvas{display:block;width:100vw;height:100dvh}
+#logo{position:absolute;top:12px;left:14px;font-size:27px;font-weight:900;text-shadow:2px 3px 4px #000}
+#speed{position:absolute;top:15px;right:18px;font-size:24px;font-weight:bold;text-align:center}
+#controls{position:absolute;bottom:22px;left:0;right:0;display:flex;justify-content:space-between;padding:0 20px;align-items:end}
+.group{display:flex;gap:12px}
+button{width:72px;height:72px;border:2px solid #ffffff99;border-radius:50%;background:#101820aa;color:white;font-size:25px;font-weight:bold;touch-action:none}
+button:active{background:#e34b35}
+#gas{width:85px;height:85px;background:#1c9b50bb}
+#brake{background:#b83232bb}
+#help{position:absolute;bottom:125px;left:12px;color:white;font-size:12px;text-shadow:1px 1px 3px black}
+</style>
+</head>
+<body>
+<div id="logo">🏁 OPEN ROAD</div>
+<div id="speed">0 km/h</div>
+<div id="help">ALPEN-TOUR · FREIE FAHRT</div>
+<canvas id="game"></canvas>
+<div id="controls">
+ <div class="group">
+  <button id="left">◀</button>
+  <button id="right">▶</button>
+ </div>
+ <div class="group">
+  <button id="brake">▼</button>
+  <button id="gas">▲</button>
+ </div>
+</div>
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+let W,H,dpr=1;
+function resize(){
+ dpr=Math.min(devicePixelRatio||1,2);
+ W=innerWidth;H=innerHeight;
+ canvas.width=W*dpr;canvas.height=H*dpr;
+ ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+addEventListener("resize",resize);resize();
+
+let speed=0,player=0,road=0,steer=0;
+let keys={left:false,right:false,gas:false,brake:false};
+function bind(id,key){
+ const b=document.getElementById(id);
+ b.addEventListener("pointerdown",e=>{e.preventDefault();keys[key]=true});
+ ["pointerup","pointercancel","pointerleave"].forEach(ev=>
+ b.addEventListener(ev,e=>{e.preventDefault();keys[key]=false}));
+}
+bind("left","left");bind("right","right");
+bind("gas","gas");bind("brake","brake");
+addEventListener("keydown",e=>{
+ if(["ArrowLeft","a"].includes(e.key))keys.left=true;
+ if(["ArrowRight","d"].includes(e.key))keys.right=true;
+ if(["ArrowUp","w"].includes(e.key))keys.gas=true;
+ if(["ArrowDown","s"].includes(e.key))keys.brake=true;
+});
+addEventListener("keyup",e=>{
+ if(["ArrowLeft","a"].includes(e.key))keys.left=false;
+ if(["ArrowRight","d"].includes(e.key))keys.right=false;
+ if(["ArrowUp","w"].includes(e.key))keys.gas=false;
+ if(["ArrowDown","s"].includes(e.key))keys.brake=false;
+});
+
+function polygon(points,color){
+ ctx.fillStyle=color;ctx.beginPath();
+ points.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
+ ctx.closePath();ctx.fill();
+}
+function draw(){
+ const horizon=H*.43;
+ let sky=ctx.createLinearGradient(0,0,0,horizon);
+ sky.addColorStop(0,"#48a9ed");sky.addColorStop(1,"#d4edff");
+ ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+
+ // Mountains
+ polygon([[0,horizon],[W*.12,H*.12],[W*.24,H*.34],[W*.4,H*.08],
+ [W*.55,H*.34],[W*.72,H*.1],[W*.9,H*.32],[W,horizon]],"#657d91");
+ polygon([[0,horizon],[W*.18,H*.28],[W*.31,H*.4],[W*.5,H*.19],
+ [W*.68,H*.4],[W*.84,H*.22],[W,horizon]],"#405e70");
+ polygon([[W*.34,H*.25],[W*.4,H*.08],[W*.47,H*.26],[W*.42,H*.21]],"#fff");
+ polygon([[W*.65,H*.25],[W*.72,H*.1],[W*.79,H*.28],[W*.73,H*.22]],"#fff");
+
+ // Grass and road
+ ctx.fillStyle="#477d43";ctx.fillRect(0,horizon,W,H-horizon);
+ const curve=Math.sin(road*.001)*W*.12;
+ let topY=horizon, bottomY=H;
+ let topW=W*.035,bottomW=W*.47;
+ let cx=W/2+curve;
+ polygon([[cx-topW,topY],[cx+topW,topY],[W*.5+bottomW,H],[W*.5-bottomW,H]],"#45484b");
+ // Road edge lines
+ ctx.strokeStyle="#fff";ctx.lineWidth=3;
+ ctx.beginPath();ctx.moveTo(cx-topW,topY);ctx.lineTo(W*.5-bottomW,H);
+ ctx.moveTo(cx+topW,topY);ctx.lineTo(W*.5+bottomW,H);ctx.stroke();
+
+ // Road centre dashes
+ for(let i=0;i<12;i++){
+  let t=((i/12+((road*.0008)%1))%1);
+  let y=horizon+(H-horizon)*t*t;
+  let width=2+t*5;
+  let x=W/2+curve*(1-t);
+  ctx.fillStyle="#fff";
+  ctx.fillRect(x-width/2,y,width,Math.max(2,t*24));
+ }
+ // Trees
+ for(let side of [-1,1]){
+  for(let i=0;i<9;i++){
+   let t=((i/9+((road*.00045)%1))%1);
+   let y=horizon+(H-horizon)*t*t;
+   let x=W/2+curve*(1-t)+side*(W*.08+t*W*.55);
+   let s=8+t*35;
+   polygon([[x,y-s*2],[x-s*.55,y],[x+s*.55,y]],"#174b31");
+   ctx.fillStyle="#68482d";ctx.fillRect(x-s*.1,y,s*.2,s*.4);
+  }
+ }
+ // Car
+ let carX=W/2+player*W*.28;
+ let carY=H*.79;
+ ctx.fillStyle="#111";
+ ctx.beginPath();ctx.ellipse(carX,carY+35,48,13,0,0,Math.PI*2);ctx.fill();
+ polygon([[carX-43,carY+5],[carX-32,carY-25],[carX-20,carY-39],
+ [carX+20,carY-39],[carX+34,carY-22],[carX+44,carY+5],
+ [carX+38,carY+29],[carX-38,carY+29]],"#d92727");
+ polygon([[carX-22,carY-25],[carX-15,carY-35],
+ [carX+15,carY-35],[carX+25,carY-22]],"#a9d8e8");
+ ctx.fillStyle="#ffdfaa";
+ ctx.fillRect(carX-35,carY+5,12,5);ctx.fillRect(carX+23,carY+5,12,5);
+ ctx.fillStyle="#202020";
+ ctx.fillRect(carX-37,carY+23,15,8);ctx.fillRect(carX+22,carY+23,15,8);
+ document.getElementById("speed").textContent=Math.round(speed)+" km/h";
+}
+let last=0;
+function loop(time){
+ let dt=Math.min((time-last)/16.67,2);last=time;
+ if(keys.gas)speed+=.35*dt;
+ else speed-=.09*dt;
+ if(keys.brake)speed-=.55*dt;
+ speed=Math.max(0,Math.min(220,speed));
+ if(keys.left)player-=.025*dt;
+ if(keys.right)player+=.025*dt;
+ player=Math.max(-1.25,Math.min(1.25,player));
+ road+=speed*dt;
+ draw();requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
+
